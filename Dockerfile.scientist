@@ -1,0 +1,37 @@
+# GPU worker image for mode="scientist" (AI-Scientist-v2 pipeline).
+# The lightweight API keeps using the plain ./Dockerfile; only the Celery worker
+# needs CUDA + PyTorch + a LaTeX toolchain.
+#
+# AI-Scientist-v2 lives in a sibling directory, outside this build context, so
+# its code + Python deps are mounted at runtime (see docker-compose.local.yml)
+# rather than COPYed here. To bake them into the image instead, build with the
+# repo root as context and add the appropriate COPY/pip lines.
+FROM pytorch/pytorch:2.4.0-cuda12.4-cudnn9-runtime
+
+WORKDIR /app
+
+# Build tools + LaTeX (pdflatex/latexmk) + poppler (pdftoppm) + chktex.
+# texlive-full is ~5GB; the subset below covers AI-Scientist's templates. If a
+# writeup fails on a missing .sty, add texlive-full.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential git \
+    texlive-latex-base texlive-latex-extra texlive-fonts-recommended \
+    texlive-science latexmk \
+    poppler-utils chktex \
+    && rm -rf /var/lib/apt/lists/*
+
+# Our own service deps first (good layer caching).
+COPY requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
+
+COPY . /app
+
+EXPOSE 8002
+
+# AI-Scientist deps are installed from the mounted checkout at startup, then the
+# worker starts. --concurrency=1 keeps one GPU-bound job per worker process.
+CMD ["sh", "-c", "\
+    if [ -f \"$AI_SCIENTIST_ROOT/requirements.txt\" ]; then \
+        pip install --no-cache-dir -r \"$AI_SCIENTIST_ROOT/requirements.txt\"; \
+    fi; \
+    celery -A app.celery_app worker -l info --concurrency=1"]

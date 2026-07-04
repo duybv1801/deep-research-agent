@@ -102,3 +102,40 @@ def save_report(
             token_usage=token_usage,
         )
         s.add(report)
+
+
+def save_scientist_report(
+    job_id: str,
+    *,
+    markdown: str,
+    artifact_dir: Optional[str] = None,
+    pdf_path: Optional[str] = None,
+    tree_viz_path: Optional[str] = None,
+    idea: Optional[Dict[str, Any]] = None,
+    review: Optional[Dict[str, Any]] = None,
+    citations: Optional[list] = None,
+    token_usage: Optional[Dict[str, Any]] = None,
+) -> None:
+    """Persist the output of the AI-Scientist-v2 pipeline (mode='scientist')."""
+    with session_scope() as s:
+        existing = (
+            s.query(ResearchReport)
+            .filter(ResearchReport.job_id == UUID(str(job_id)))
+            .one_or_none()
+        )
+        if existing is not None:
+            s.delete(existing)
+            s.flush()
+        report = ResearchReport(
+            job_id=UUID(str(job_id)),
+            markdown=markdown,
+            citations=citations or [],
+            sub_findings=[],
+            token_usage=token_usage,
+            artifact_dir=artifact_dir,
+            pdf_path=pdf_path,
+            tree_viz_path=tree_viz_path,
+            idea=idea,
+            review=review,
+        )
+        s.add(report)

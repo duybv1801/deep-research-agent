@@ -57,6 +57,67 @@ class Settings(BaseSettings):
     llm_timeout: int = int(os.getenv("LLM_TIMEOUT", "60"))
     retrieval_timeout: int = int(os.getenv("RETRIEVAL_TIMEOUT", "30"))
 
+    # ======================================================================
+    # AI-Scientist-v2 engine (mode="scientist")
+    # ======================================================================
+    # Path to the AI-Scientist-v2 checkout (imported, never modified).
+    ai_scientist_root: str = os.getenv(
+        "AI_SCIENTIST_ROOT",
+        os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "AI-Scientist-v2")),
+    )
+    # Where the pipeline writes artifacts (PDF, plots, logs). Mount as a shared
+    # volume so the API can serve what the worker produced.
+    experiments_dir: str = os.getenv("EXPERIMENTS_DIR", "/data/experiments")
+
+    # --- Flexible LLM routing (vLLM + multi-provider) -------------------------
+    # AI-Scientist selects a client by model-name pattern. We reuse its
+    # ``ollama/<name>`` code path (a generic OpenAI-compatible chat endpoint) to
+    # point at our own vLLM server, and let real provider names (gpt-*, claude-*,
+    # gemini-*) fall through to their native clients. See agent/llm_router.py.
+    #
+    # A model string in any *_model setting below may be:
+    #   - "vllm/<served-model>"  -> routed to VLLM_BASE_URL (recommended, on-prem)
+    #   - "gpt-4o", "o1", ...    -> OpenAI (needs OPENAI_API_KEY)
+    #   - "claude-3-5-sonnet-*"  -> Anthropic (needs ANTHROPIC_API_KEY)
+    #   - "gemini-*"             -> Gemini (needs GEMINI_API_KEY)
+    #   - "bedrock/...", "vertex_ai/..." -> as upstream AI-Scientist supports
+    vllm_base_url: str = os.getenv("VLLM_BASE_URL", "http://localhost:8000/v1")
+    vllm_api_key: str = os.getenv("VLLM_API_KEY", "EMPTY")
+
+    # Per-role model selection for the pipeline. Any of the forms above.
+    sci_model_ideation: str = os.getenv("SCI_MODEL_IDEATION", "vllm/default")
+    sci_model_writeup: str = os.getenv("SCI_MODEL_WRITEUP", "vllm/default")
+    sci_model_writeup_small: str = os.getenv("SCI_MODEL_WRITEUP_SMALL", "vllm/default")
+    sci_model_citation: str = os.getenv("SCI_MODEL_CITATION", "vllm/default")
+    sci_model_review: str = os.getenv("SCI_MODEL_REVIEW", "vllm/default")
+    sci_model_agg_plots: str = os.getenv("SCI_MODEL_AGG_PLOTS", "vllm/default")
+    # Models used inside the tree-search (written into the generated bfts config).
+    sci_model_code: str = os.getenv("SCI_MODEL_CODE", "vllm/default")
+    sci_model_feedback: str = os.getenv("SCI_MODEL_FEEDBACK", "vllm/default")
+    sci_model_vlm_feedback: str = os.getenv("SCI_MODEL_VLM_FEEDBACK", "vllm/default")
+
+    # --- Ideation / writeup / review knobs ------------------------------------
+    sci_max_num_generations: int = int(os.getenv("SCI_MAX_NUM_GENERATIONS", "1"))
+    sci_num_reflections: int = int(os.getenv("SCI_NUM_REFLECTIONS", "3"))
+    sci_writeup_type: str = os.getenv("SCI_WRITEUP_TYPE", "icbinb")  # normal|icbinb
+    sci_writeup_retries: int = int(os.getenv("SCI_WRITEUP_RETRIES", "3"))
+    sci_num_cite_rounds: int = int(os.getenv("SCI_NUM_CITE_ROUNDS", "20"))
+    sci_skip_writeup: bool = os.getenv("SCI_SKIP_WRITEUP", "false").lower() == "true"
+    sci_skip_review: bool = os.getenv("SCI_SKIP_REVIEW", "false").lower() == "true"
+
+    # Semantic Scholar (citation + novelty). Empty -> citation phase degrades.
+    s2_api_key: str = os.getenv("S2_API_KEY", "")
+
+    # --- Tree-search (BFTS) overrides -----------------------------------------
+    bfts_num_workers: int = int(os.getenv("BFTS_NUM_WORKERS", "3"))
+    bfts_steps: int = int(os.getenv("BFTS_STEPS", "5"))
+    bfts_num_drafts: int = int(os.getenv("BFTS_NUM_DRAFTS", "3"))
+    bfts_max_debug_depth: int = int(os.getenv("BFTS_MAX_DEBUG_DEPTH", "3"))
+    bfts_exec_timeout: int = int(os.getenv("BFTS_EXEC_TIMEOUT", "3600"))
+
+    # How many corpus papers to inject as grounding context during ideation.
+    sci_rag_top_k: int = int(os.getenv("SCI_RAG_TOP_K", "8"))
+
     @property
     def database_url(self) -> str:
         return (

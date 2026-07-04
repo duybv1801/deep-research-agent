@@ -79,11 +79,44 @@ class ResearchReport(Base):
     sub_findings = Column(JSONB, nullable=False, default=list)
     # token_usage: {prompt_tokens, completion_tokens} (Phase 3)
     token_usage = Column(JSONB, nullable=True)
+
+    # --- scientist-mode artifacts (all nullable; NULL in rag mode) ---
+    # Absolute path of the experiments/<...> run directory on the shared volume.
+    artifact_dir = Column(Text, nullable=True)
+    # Path to the final PDF within artifact_dir.
+    pdf_path = Column(Text, nullable=True)
+    # Path to unified_tree_viz.html (best-first tree search visualization).
+    tree_viz_path = Column(Text, nullable=True)
+    # The generated/selected research idea JSON.
+    idea = Column(JSONB, nullable=True)
+    # LLM/VLM auto-review of the produced paper.
+    review = Column(JSONB, nullable=True)
+
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 
     job = relationship("ResearchJob", back_populates="report")
 
 
 def init_db() -> None:
-    """Create our tables if they do not yet exist. Safe to call repeatedly."""
+    """Create our tables if they do not yet exist. Safe to call repeatedly.
+
+    ``create_all`` never ALTERs existing tables, so we additionally issue
+    idempotent ``ADD COLUMN IF NOT EXISTS`` for the scientist-mode columns to
+    upgrade databases created before this service grew that feature.
+    """
     Base.metadata.create_all(bind=engine)
+
+    # Lightweight, migration-free upgrade for pre-existing report tables.
+    _new_columns = {
+        "artifact_dir": "TEXT",
+        "pdf_path": "TEXT",
+        "tree_viz_path": "TEXT",
+        "idea": "JSONB",
+        "review": "JSONB",
+    }
+    with engine.begin() as conn:
+        for col, coltype in _new_columns.items():
+            conn.exec_driver_sql(
+                f"ALTER TABLE deep_research_report "
+                f"ADD COLUMN IF NOT EXISTS {col} {coltype}"
+            )
